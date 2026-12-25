@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>İlk Oyunum</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; touch-action: manipulation; }
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    .hud {
+      width: min(94vw, 520px);
+      display: flex;
+      justify-content: space-between;
+      font-weight: 700;
+      margin-bottom: 10px;
+      font-size: 16px;
+    }
+    canvas {
+      width: min(94vw, 520px);
+      height: min(62vh, 360px);
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 75%);
+      border: 2px solid #38bdf8;
+      border-radius: 16px;
+      display: block;
+    }
+    .hint {
+      margin-top: 12px;
+      font-size: 14px;
+      color: #94a3b8;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div>Skor: <span id="score">0</span></div>
+    <div>Rekor: <span id="best">0</span></div>
+  </div>
+  <canvas id="game" width="520" height="360"></canvas>
+  <div class="hint" id="hint">Ekrana dokun veya Boşluk tuşuna bas — Zıpla!</div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const hintEl = document.getElementById("hint");
+
+    const groundY = canvas.height - 46;
+    let best = Number(localStorage.getItem("ilk_oyunum_best") || 0);
+    bestEl.textContent = best;
+
+    let state = "ready"; // ready | playing | gameover
+    let score = 0;
+    let speed = 4.2;
+    let spawnTimer = 0;
+
+    const player = { x: 70, y: groundY - 38, w: 38, h: 38, vy: 0, gravity: 0.72, jumpForce: -13.5 };
+    let obstacles = [];
+
+    function resetGame() {
+      score = 0;
+      speed = 4.2;
+      spawnTimer = 30;
+      obstacles = [];
+      player.y = groundY - player.h;
+      player.vy = 0;
+      scoreEl.textContent = "0";
+    }
+
+    function jumpOrRestart() {
+      if (state === "ready") {
+        resetGame();
+        state = "playing";
+        hintEl.textContent = "Engellerden kaç!";
+      } else if (state === "playing") {
+        if (player.y >= groundY - player.h - 1) {
+          player.vy = player.jumpForce;
+        }
+      } else if (state === "gameover") {
+        resetGame();
+        state = "playing";
+        hintEl.textContent = "Engellerden kaç!";
+      }
+    }
+
+    canvas.addEventListener("pointerdown", (e) => { e.preventDefault(); jumpOrRestart(); });
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" || e.code === "ArrowUp") {
+        e.preventDefault();
+        jumpOrRestart();
+      }
+    });
+
+    function loop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Zemin
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(0, groundY, canvas.width, 3);
+
+      if (state === "playing") {
+        player.vy += player.gravity;
+        player.y += player.vy;
+        if (player.y >= groundY - player.h) {
+          player.y = groundY - player.h;
+          player.vy = 0;
+        }
+
+        spawnTimer--;
+        if (spawnTimer <= 0) {
+          const h = 26 + Math.random() * 28;
+          const w = 22 + Math.random() * 14;
+          obstacles.push({ x: canvas.width + 10, y: groundY - h, w, h, passed: false });
+          spawnTimer = Math.floor(68 + Math.random() * 48);
+        }
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const ob = obstacles[i];
+          ob.x -= speed;
+
+          if (!ob.passed && ob.x + ob.w < player.x) {
+            ob.passed = true;
+            score++;
+            scoreEl.textContent = score;
+            if (score > best) {
+              best = score;
+              bestEl.textContent = best;
+              localStorage.setItem("ilk_oyunum_best", String(best));
+            }
+            speed = Math.min(9.5, 4.2 + score * 0.14);
+          }
+
+          const hit =
+            player.x < ob.x + ob.w - 4 &&
+            player.x + player.w - 4 > ob.x &&
+            player.y < ob.y + ob.h - 4 &&
+            player.y + player.h - 4 > ob.y;
+
+          if (hit) {
+            state = "gameover";
+            hintEl.textContent = "Yandın! Tekrar başlamak için dokun.";
+          }
+
+          if (ob.x + ob.w < -30) obstacles.splice(i, 1);
+        }
+      }
+
+      // Oyuncu
+      ctx.fillStyle = "#22c55e";
+      ctx.beginPath();
+      ctx.roundRect(player.x, player.y, player.w, player.h, 8);
+      ctx.fill();
+
+      // Engeller
+      ctx.fillStyle = "#f43f5e";
+      for (const ob of obstacles) {
+        ctx.beginPath();
+        ctx.roundRect(ob.x, ob.y, ob.w, ob.h, 6);
+        ctx.fill();
+      }
+
+      // Yazılar
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 22px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      if (state === "ready") {
+        ctx.fillText("Başlamak İçin Dokun", canvas.width / 2, canvas.height / 2 - 10);
+      } else if (state === "gameover") {
+        ctx.fillText("Oyun Bitti!", canvas.width / 2, canvas.height / 2 - 20);
+        ctx.font = "500 16px system-ui, sans-serif";
+        ctx.fillText("Tekrar oynamak için dokun", canvas.width / 2, canvas.height / 2 + 12);
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
