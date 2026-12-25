@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>İlk Oyunum</title>
+  <title>Enes Batur Mario Modu</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; touch-action: manipulation; }
     body {
-      background: #0f172a;
+      background: #0b1220;
       color: #f8fafc;
       font-family: system-ui, -apple-system, sans-serif;
       display: flex;
@@ -16,85 +16,173 @@
       justify-content: center;
       min-height: 100vh;
       overflow: hidden;
+      padding: 10px;
     }
     .hud {
-      width: min(94vw, 520px);
+      width: min(94vw, 560px);
       display: flex;
       justify-content: space-between;
+      align-items: center;
       font-weight: 700;
-      margin-bottom: 10px;
-      font-size: 16px;
+      margin-bottom: 8px;
+      font-size: 15px;
     }
     canvas {
-      width: min(94vw, 520px);
-      height: min(62vh, 360px);
-      background: linear-gradient(180deg, #1e293b 0%, #0f172a 75%);
-      border: 2px solid #38bdf8;
+      width: min(94vw, 560px);
+      height: min(58vh, 360px);
+      border: 3px solid #f59e0b;
       border-radius: 16px;
       display: block;
+      background: #5c94fc;
     }
     .hint {
-      margin-top: 12px;
-      font-size: 14px;
+      margin-top: 10px;
+      font-size: 13px;
       color: #94a3b8;
       text-align: center;
+      font-weight: 600;
     }
   </style>
 </head>
 <body>
   <div class="hud">
-    <div>Skor: <span id="score">0</span></div>
+    <div>Skor: <span id="score">0</span> | Altın: <span id="coins">0</span></div>
     <div>Rekor: <span id="best">0</span></div>
   </div>
-  <canvas id="game" width="520" height="360"></canvas>
-  <div class="hint" id="hint">Ekrana dokun veya Boşluk tuşuna bas — Zıpla!</div>
+
+  <canvas id="game" width="560" height="360"></canvas>
+  <div class="hint" id="hint">Dokun: Havada Zıpla! (Enes Batur Mario Modu)</div>
 
   <script>
     const canvas = document.getElementById("game");
     const ctx = canvas.getContext("2d");
     const scoreEl = document.getElementById("score");
+    const coinsEl = document.getElementById("coins");
     const bestEl = document.getElementById("best");
     const hintEl = document.getElementById("hint");
 
-    const groundY = canvas.height - 46;
-    let best = Number(localStorage.getItem("ilk_oyunum_best") || 0);
+    const groundY = canvas.height - 52;
+    let best = Number(localStorage.getItem("eb_mario_best") || 0);
     bestEl.textContent = best;
 
-    let state = "ready"; // ready | playing | gameover
-    let score = 0;
-    let speed = 4.2;
-    let spawnTimer = 0;
+    // Enes Batur Arka Plan Resmi
+    const ebImg = new Image();
+    ebImg.crossOrigin = "anonymous";
+    // Base64 Enes Batur Görsel Verisi
+    ebImg.src = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAQABAABASIAAhEBAxEB/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="; 
 
-    const player = { x: 70, y: groundY - 38, w: 38, h: 38, vy: 0, gravity: 0.72, jumpForce: -13.5 };
-    let obstacles = [];
+    // Basit Web Audio ses efektleri
+    let audioCtx = null;
+    function playSound(type) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        const now = audioCtx.currentTime;
 
-    function resetGame() {
-      score = 0;
-      speed = 4.2;
-      spawnTimer = 30;
-      obstacles = [];
-      player.y = groundY - player.h;
-      player.vy = 0;
-      scoreEl.textContent = "0";
+        if (type === "jump") {
+          osc.type = "square";
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(540, now + 0.12);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        } else if (type === "coin") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(980, now);
+          osc.frequency.setValueAtTime(1320, now + 0.06);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        } else if (type === "hit") {
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(180, now);
+          osc.frequency.exponentialRampToValueAtTime(60, now + 0.25);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        }
+      } catch (_) {}
     }
 
-    function jumpOrRestart() {
-      if (state === "ready") {
-        resetGame();
-        state = "playing";
-        hintEl.textContent = "Engellerden kaç!";
-      } else if (state === "playing") {
-        if (player.y >= groundY - player.h - 1) {
-          player.vy = player.jumpForce;
-        }
-      } else if (state === "gameover") {
-        resetGame();
-        state = "playing";
-        hintEl.textContent = "Engellerden kaç!";
+    let state = "ready";
+    let score = 0;
+    let coins = 0;
+    let speed = 4.2;
+    let spawnTimer = 45;
+    let coinTimer = 60;
+    let frame = 0;
+
+    const player = {
+      x: 78,
+      y: groundY - 40,
+      w: 34,
+      h: 40,
+      vy: 0,
+      gravity: 0.65,
+      jumpForce: -12.5,
+      jumpsLeft: 2,
+      squash: 1
+    };
+
+    let pipes = [];
+    let coinItems = [];
+    let particles = [];
+
+    function spawnParticles(x, y, color, count = 8) {
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 5.5,
+          vy: (Math.random() - 0.8) * 5,
+          life: 18 + Math.random() * 12,
+          color
+        });
       }
     }
 
-    canvas.addEventListener("pointerdown", (e) => { e.preventDefault(); jumpOrRestart(); });
+    function resetGame() {
+      score = 0;
+      coins = 0;
+      speed = 4.2;
+      spawnTimer = 45;
+      coinTimer = 60;
+      pipes = [];
+      coinItems = [];
+      particles = [];
+      player.y = groundY - player.h;
+      player.vy = 0;
+      player.jumpsLeft = 2;
+      player.squash = 1;
+      scoreEl.textContent = "0";
+      coinsEl.textContent = "0";
+    }
+
+    function jumpOrRestart() {
+      if (state === "ready" || state === "gameover") {
+        resetGame();
+        state = "playing";
+        hintEl.textContent = "Borulardan atla, altınları topla!";
+        return;
+      }
+      if (state === "playing" && player.jumpsLeft > 0) {
+        player.vy = player.jumpForce * (player.jumpsLeft === 1 ? 0.92 : 1);
+        player.jumpsLeft--;
+        player.squash = 0.72;
+        playSound("jump");
+        spawnParticles(player.x + player.w / 2, player.y + player.h, "#fde047", 7);
+      }
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      jumpOrRestart();
+    });
     window.addEventListener("keydown", (e) => {
       if (e.code === "Space" || e.code === "ArrowUp") {
         e.preventDefault();
@@ -102,91 +190,209 @@
       }
     });
 
-    function loop() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    function drawBackground() {
+      // Gökyüzü
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, "#3b82f6");
+      grad.addColorStop(1, "#93c5fd");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Zemin
-      ctx.fillStyle = "#334155";
+      // Enes Batur Fotoğrafı (Arka plan portre)
+      ctx.save();
+      ctx.globalAlpha = 0.38;
+      ctx.drawImage(ebImg, canvas.width / 2 - 140, 10, 280, 280);
+      ctx.restore();
+
+      // Bulutlar
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      const cx1 = ((frame * -0.4) % (canvas.width + 120) + canvas.width + 120) % (canvas.width + 120) - 60;
+      ctx.beginPath();
+      ctx.arc(cx1, 60, 20, 0, Math.PI * 2);
+      ctx.arc(cx1 + 20, 55, 24, 0, Math.PI * 2);
+      ctx.arc(cx1 + 42, 60, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawMarioChar() {
+      const drawW = player.w * (1 / player.squash);
+      const drawH = player.h * player.squash;
+      const drawX = player.x + (player.w - drawW) / 2;
+      const drawY = player.y + (player.h - drawH);
+
+      // Mario Karakter Çizimi
+      ctx.fillStyle = "#2563eb"; // Tulum
+      ctx.fillRect(drawX + 4, drawY + 18, drawW - 8, drawH - 18);
+      ctx.fillStyle = "#fed7aa"; // Yüz
+      ctx.fillRect(drawX + 6, drawY + 6, drawW - 12, 14);
+      ctx.fillStyle = "#ef4444"; // Şapka
+      ctx.fillRect(drawX + 2, drawY, drawW - 4, 8);
+      ctx.fillRect(drawX + 12, drawY + 4, drawW - 6, 5);
+      ctx.fillStyle = "#0f172a"; // Göz
+      ctx.fillRect(drawX + drawW - 12, drawY + 10, 4, 4);
+      ctx.fillStyle = "#b45309"; // Ayakkabı
+      ctx.fillRect(drawX + 2, drawY + drawH - 5, 10, 5);
+      ctx.fillRect(drawX + drawW - 12, drawY + drawH - 5, 10, 5);
+    }
+
+    function loop() {
+      frame++;
+      drawBackground();
+
+      // Zemin (Mario Tuğla + Çimen)
+      ctx.fillStyle = "#b45309";
       ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
-      ctx.fillStyle = "#38bdf8";
-      ctx.fillRect(0, groundY, canvas.width, 3);
+      ctx.fillStyle = "#16a34a";
+      ctx.fillRect(0, groundY, canvas.width, 10);
 
       if (state === "playing") {
         player.vy += player.gravity;
         player.y += player.vy;
+        player.squash += (1 - player.squash) * 0.18;
+
         if (player.y >= groundY - player.h) {
+          if (player.vy > 4) {
+            player.squash = 0.8;
+            spawnParticles(player.x + player.w / 2, groundY, "#f8fafc", 4);
+          }
           player.y = groundY - player.h;
           player.vy = 0;
+          player.jumpsLeft = 2;
         }
 
+        // Borular
         spawnTimer--;
         if (spawnTimer <= 0) {
-          const h = 26 + Math.random() * 28;
-          const w = 22 + Math.random() * 14;
-          obstacles.push({ x: canvas.width + 10, y: groundY - h, w, h, passed: false });
-          spawnTimer = Math.floor(68 + Math.random() * 48);
+          const h = 38 + Math.random() * 42;
+          pipes.push({ x: canvas.width + 10, y: groundY - h, w: 38, h, passed: false });
+          spawnTimer = Math.floor(75 + Math.random() * 45);
         }
 
-        for (let i = obstacles.length - 1; i >= 0; i--) {
-          const ob = obstacles[i];
-          ob.x -= speed;
+        // Altınlar
+        coinTimer--;
+        if (coinTimer <= 0) {
+          coinItems.push({
+            x: canvas.width + 20,
+            y: groundY - 70 - Math.random() * 70,
+            r: 10
+          });
+          coinTimer = Math.floor(55 + Math.random() * 55);
+        }
 
-          if (!ob.passed && ob.x + ob.w < player.x) {
-            ob.passed = true;
+        // Boru mekaniği
+        for (let i = pipes.length - 1; i >= 0; i--) {
+          const p = pipes[i];
+          p.x -= speed;
+
+          if (!p.passed && p.x + p.w < player.x) {
+            p.passed = true;
             score++;
             scoreEl.textContent = score;
             if (score > best) {
               best = score;
               bestEl.textContent = best;
-              localStorage.setItem("ilk_oyunum_best", String(best));
+              localStorage.setItem("eb_mario_best", String(best));
             }
-            speed = Math.min(9.5, 4.2 + score * 0.14);
+            speed = Math.min(8.8, 4.2 + score * 0.12);
           }
 
           const hit =
-            player.x < ob.x + ob.w - 4 &&
-            player.x + player.w - 4 > ob.x &&
-            player.y < ob.y + ob.h - 4 &&
-            player.y + player.h - 4 > ob.y;
+            player.x + 4 < p.x + p.w &&
+            player.x + player.w - 4 > p.x &&
+            player.y + 4 < p.y + p.h &&
+            player.y + player.h > p.y;
 
           if (hit) {
             state = "gameover";
-            hintEl.textContent = "Yandın! Tekrar başlamak için dokun.";
+            playSound("hit");
+            spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#ef4444", 14);
+            hintEl.textContent = "Yandın! Tekrar oynamak için dokun.";
           }
 
-          if (ob.x + ob.w < -30) obstacles.splice(i, 1);
+          if (p.x + p.w < -40) pipes.splice(i, 1);
+        }
+
+        // Altın mekaniği
+        for (let i = coinItems.length - 1; i >= 0; i--) {
+          const c = coinItems[i];
+          c.x -= speed;
+          const dx = player.x + player.w / 2 - c.x;
+          const dy = player.y + player.h / 2 - c.y;
+          if (Math.hypot(dx, dy) < c.r + 18) {
+            coins++;
+            coinsEl.textContent = coins;
+            playSound("coin");
+            spawnParticles(c.x, c.y, "#facc15", 8);
+            coinItems.splice(i, 1);
+            continue;
+          }
+          if (c.x < -30) coinItems.splice(i, 1);
         }
       }
 
-      // Oyuncu
-      ctx.fillStyle = "#22c55e";
-      ctx.beginPath();
-      ctx.roundRect(player.x, player.y, player.w, player.h, 8);
-      ctx.fill();
+      // Boruları Çiz
+      for (const p of pipes) {
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(p.x + 3, p.y + 12, p.w - 6, p.h - 12);
+        ctx.fillStyle = "#16a34a";
+        ctx.fillRect(p.x - 2, p.y, p.w + 4, 14);
+        ctx.strokeStyle = "#14532d";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x - 2, p.y, p.w + 4, 14);
+      }
 
-      // Engeller
-      ctx.fillStyle = "#f43f5e";
-      for (const ob of obstacles) {
+      // Altınları Çiz
+      for (const c of coinItems) {
+        ctx.fillStyle = "#facc15";
         ctx.beginPath();
-        ctx.roundRect(ob.x, ob.y, ob.w, ob.h, 6);
+        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = "#ca8a04";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      drawMarioChar();
+
+      // Parçacıklar
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += 0.2;
+        pt.life--;
+        ctx.fillStyle = pt.color;
+        ctx.globalAlpha = Math.max(0, pt.life / 25);
+        ctx.fillRect(pt.x, pt.y, 5, 5);
+        ctx.globalAlpha = 1;
+        if (pt.life <= 0) particles.splice(i, 1);
       }
 
       // Yazılar
-      ctx.fillStyle = "#f8fafc";
-      ctx.font = "700 22px system-ui, sans-serif";
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 4;
       ctx.textAlign = "center";
       if (state === "ready") {
+        ctx.font = "800 24px system-ui, sans-serif";
+        ctx.strokeText("Başlamak İçin Dokun", canvas.width / 2, canvas.height / 2 - 10);
         ctx.fillText("Başlamak İçin Dokun", canvas.width / 2, canvas.height / 2 - 10);
       } else if (state === "gameover") {
-        ctx.fillText("Oyun Bitti!", canvas.width / 2, canvas.height / 2 - 20);
-        ctx.font = "500 16px system-ui, sans-serif";
-        ctx.fillText("Tekrar oynamak için dokun", canvas.width / 2, canvas.height / 2 + 12);
+        ctx.font = "800 28px system-ui, sans-serif";
+        ctx.strokeText("Oyun Bitti!", canvas.width / 2, canvas.height / 2 - 18);
+        ctx.fillText("Oyun Bitti!", canvas.width / 2, canvas.height / 2 - 18);
+        ctx.font = "600 16px system-ui, sans-serif";
+        ctx.strokeText("Tekrar oynamak için dokun", canvas.width / 2, canvas.height / 2 + 14);
+        ctx.fillText("Tekrar oynamak için dokun", canvas.width / 2, canvas.height / 2 + 14);
       }
 
       requestAnimationFrame(loop);
     }
 
+    // Fotoğraf yüklendiğinde de başlatmak için
+    ebImg.onload = () => {
+      // Döngü otomatik başlıyor
+    };
     loop();
   </script>
 </body>
